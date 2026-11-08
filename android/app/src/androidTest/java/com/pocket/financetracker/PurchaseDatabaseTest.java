@@ -45,14 +45,15 @@ public class PurchaseDatabaseTest {
         database.migrate(new JSONArray().put(record("expense", 1250)));
         database.applyChanges(new JSONArray()
             .put(record("salary", 200000).put("category", "Salary"))
+            .put(record("other-expense", 1500).put("category", "Other (expense)"))
             .put(record("other", 5000).put("category", "Other")), new JSONArray());
         database.close();
         database = new PurchaseDatabase(context, name);
         JSONArray records = database.read().getJSONArray("purchases");
-        assertEquals(3, records.length());
+        assertEquals(4, records.length());
         java.util.Set<String> categories = new java.util.HashSet<>();
         for (int i = 0; i < records.length(); i++) categories.add(records.getJSONObject(i).getString("category"));
-        assertTrue(categories.containsAll(java.util.Arrays.asList("Food", "Salary", "Other")));
+        assertTrue(categories.containsAll(java.util.Arrays.asList("Food", "Salary", "Other", "Other (expense)")));
     }
 
     @Test public void invalidBatchCannotDeleteOrPartiallySave() throws Exception {

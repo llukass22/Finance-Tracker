@@ -65,10 +65,10 @@ test('theme follows preference changes from another tab and ignores invalid pref
   for (const handler of a.windowHandlers.storage) handler({ key: null, newValue: null });
   assert.equal(a.documentElement.dataset.theme, 'light');
 });
-test('new tracker starts empty and lists all fourteen categories', async () => {
+test('new tracker starts empty and lists all fifteen expense categories', async () => {
   const a = app(); assert.equal(a.run('records.length'), 0);
   assert.equal(a.node('total-spent').textContent, '€0.00');
-  assert.equal((a.node('category-list').innerHTML.match(/class="category-row"/g) || []).length, 14);
+  assert.equal((a.node('category-list').innerHTML.match(/class="category-row"/g) || []).length, 15);
 });
 test('renamed categories migrate when purchases load or restore from backup', async () => {
   const bill = { id: 'old-bill', cents: 1250, category: 'Bills', note: 'Internet', date: '2026-10-13', createdAt: 1 };
@@ -278,6 +278,41 @@ test('chart slices show monthly category spending and can return to the total', 
   a.node('previous-period').handlers.click();
   assert.equal(a.node('total-spent').attributes['aria-label'], 'Expenses €3.00');
   assert.equal(a.node('total-spent').textContent, '€3.00');
+});
+
+test('Other expenses stay separate from existing Other income through edits, reloads and exports', async () => {
+  const income = { id: 'other-income', cents: 5000, category: 'Other', note: 'Sold a bookcase', date: '2026-10-13', createdAt: 1 };
+  const a = app(JSON.stringify([income]));
+  a.run('openPurchase()');
+  assert.match(a.node('category-picker').innerHTML, /data-category="Other \(expense\)"[\s\S]*?<span>Other<\/span>/);
+  await a.submit('12.50', 'Other (expense)', '2026-10-13', 'Miscellaneous purchase');
+  assert.equal(a.node('total-spent').textContent, '€12.50');
+  assert.equal(a.node('total-income').textContent, '€50.00');
+  assert.match(a.node('category-list').innerHTML, /Miscellaneous purchase/);
+  assert.doesNotMatch(a.node('income-list').innerHTML, /Miscellaneous purchase/);
+  assert.match(a.node('spending-chart').innerHTML, /aria-label="Other: €12\.50"/);
+  a.run("updateChartSelection('Other (expense)')");
+  assert.equal(a.node('chart-selection-label').textContent, 'Other');
+  a.node('category-filter').value = 'Other (expense)';
+  a.node('category-filter').handlers.change();
+  assert.match(a.node('history-list').innerHTML, /Miscellaneous purchase/);
+  assert.doesNotMatch(a.node('history-list').innerHTML, /Sold a bookcase/);
+  a.run("openPurchase(records.find(record => record.category === 'Other (expense)'))");
+  assert.equal(a.node('form-title').textContent, 'Edit purchase');
+  await a.submit('15.00', 'Other (expense)', '2026-10-13', 'Miscellaneous purchase');
+  const b = app(a.storage.get('pocket.purchases.v1'));
+  b.run("anchor=parseDate('2026-10-13'); render()");
+  assert.equal(b.node('total-spent').textContent, '€15.00');
+  assert.equal(b.node('total-income').textContent, '€50.00');
+  b.run("openPurchase(records.find(record => record.category === 'Other'))");
+  assert.equal(b.node('form-title').textContent, 'Edit income');
+  let csv;
+  a.run('window.pocketNative = {}');
+  a.run('window').pocketNative.exportFile = async content => { csv = content; };
+  a.node('category-filter').value = 'all';
+  await a.node('export-csv').handlers.click();
+  assert.match(csv, /"Other \(expense\)","15\.00","Miscellaneous purchase","Expense"/);
+  assert.match(csv, /"Other","50\.00","Sold a bookcase","Income"/);
 });
 test('rapid chart selections and month changes cancel outdated text transitions', async () => {
   const a = app();
@@ -506,4 +541,76 @@ test('vendor edits preserve identity and remember only with explicit consent', a
   assert.equal(remembered, null);
   a.run('openPurchase()');
   assert.equal(a.node('remember-category-option').hidden, true);
+});
+
+test('uncategorized shortcut reviews all dates and recategorization preserves the dashboard month', async () => {
+  const records = [
+    { id: 'old', category: 'Uncategorized', date: '2025-09-13', note: '<Old shop>', cents: 300, createdAt: 1 },
+    { id: 'new', category: 'Uncategorized', date: '2026-10-13', note: 'New shop', cents: 500, createdAt: 2 },
+    { id: 'food', category: 'Food', date: '2026-10-13', note: 'Lunch', cents: 1200, createdAt: 3 },
+  ];
+  const a = app(JSON.stringify(records));
+  a.run("anchor=parseDate('2026-11-08'); render()");
+  assert.equal(a.node('uncategorized-summary').textContent, '2 uncategorized purchases');
+  assert.equal(a.node('review-uncategorized').hidden, false);
+  assert.equal(a.node('uncategorized-status').hidden, true);
+
+  a.node('review-uncategorized').handlers.click();
+  assert.equal(a.node('overview').hidden, true);
+  assert.equal(a.node('history').hidden, true);
+  assert.equal(a.node('uncategorized-review').hidden, false);
+  assert.equal(a.node('period-control').hidden, true);
+  assert.equal(a.node('uncategorized-shortcut').hidden, true);
+  const html = a.node('uncategorized-list').innerHTML;
+  assert.match(html, /&lt;Old shop&gt;/);
+  assert.match(html, /September 2025/);
+  assert.match(html, /October 2026/);
+  assert.doesNotMatch(html, /Lunch/);
+  assert.ok(html.indexOf('New shop') < html.indexOf('&lt;Old shop&gt;'));
+  assert.match(html, /<button[^>]+data-edit="old"/);
+
+  await a.run('document').handlers.click({ target: {
+    closest: selector => selector === '[data-edit]' ? { dataset: { edit: 'old' } } : null,
+  } });
+  assert.equal(a.node('form-title').textContent, 'Edit purchase');
+  assert.equal(a.node('purchase-category').value, 'Uncategorized');
+  await a.submit('3.00', 'Food', '2025-09-13', 'Old shop');
+  assert.equal(a.node('uncategorized-summary').textContent, '1 uncategorized purchase');
+  assert.doesNotMatch(a.node('uncategorized-list').innerHTML, /Old shop/);
+  assert.equal(a.node('period-label').textContent, 'November 2026');
+
+  a.run("openPurchase(records.find(record => record.id === 'new'))");
+  await a.submit('5.00', 'House', '2026-10-13', 'New shop');
+  assert.match(a.node('uncategorized-list').innerHTML, /All purchases categorized/);
+  assert.equal(a.node('review-uncategorized').hidden, true);
+  assert.equal(a.node('uncategorized-status').hidden, false);
+  assert.equal(a.node('uncategorized-status').textContent, 'All purchases categorized');
+  a.node('close-uncategorized').handlers.click();
+  assert.equal(a.node('overview').hidden, false);
+  assert.equal(a.node('period-control').hidden, false);
+  assert.equal(a.node('uncategorized-shortcut').hidden, false);
+  a.node('mobile-history').handlers.click();
+  assert.equal(a.node('history').hidden, false);
+  assert.equal(a.node('uncategorized-review').hidden, true);
+});
+
+test('uncategorized review handles native loading, incoming purchases and read failures', async () => {
+  let finish;
+  const imported = { id: 'import', category: 'Uncategorized', date: '2026-10-13', note: 'Imported shop', cents: 350, createdAt: 1 };
+  const a = app(null, false, null, {
+    load: () => new Promise(resolve => { finish = resolve; }),
+    reload: async () => [imported],
+  });
+  assert.equal(a.node('review-uncategorized').hidden, true);
+  assert.equal(a.node('uncategorized-status').textContent, 'Loading purchases…');
+  finish([]);
+  await a.run('purchasesReady');
+  assert.equal(a.node('uncategorized-status').textContent, 'All purchases categorized');
+  await a.run('refreshNativePurchases()');
+  assert.equal(a.node('uncategorized-summary').textContent, '1 uncategorized purchase');
+  assert.equal(a.node('review-uncategorized').hidden, false);
+  const failed = app(null, false, null, { load: async () => { throw Error('Unavailable'); } });
+  await failed.run('purchasesReady');
+  assert.equal(failed.node('review-uncategorized').hidden, true);
+  assert.equal(failed.node('uncategorized-status').textContent, 'Purchase review unavailable.');
 });

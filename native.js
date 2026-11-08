@@ -38,8 +38,10 @@ if (Capacitor.isNativePlatform()) {
       dialog.close();
     } else if (addMenu) {
       addMenu.click();
+    } else if (!document.getElementById('uncategorized-review').hidden) {
+      document.getElementById('close-uncategorized').click();
     } else if (!document.getElementById('history').hidden) {
-      document.getElementById('overview-tab').click();
+      document.getElementById('mobile-overview').click();
     } else {
       await App.minimizeApp();
     }

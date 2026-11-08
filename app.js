@@ -39,6 +39,7 @@ const categories = [
 {name:'Clothes', color:'#ba91c9', tint:'#f4edf7', icon:'shirt'},
 {name:'Gifts', color:'#d889be', tint:'#f8eaf4', icon:'gift'},
 {name:'Shipping Labels', color:'#e68b59', tint:'#fcf0e7', icon:'shipping'},
+{name:'Other (expense)', label:'Other', color:'#b4a48b', tint:'#f5f0e8', icon:'wallet'},
 {name:'Uncategorized', color:'#a0a7b4', tint:'#eef0f4', icon:'uncategorized'}
 ];
 const incomeCategories = [
@@ -49,6 +50,7 @@ const allCategories = [...incomeCategories, ...categories];
 const incomeCategoryNames = new Set(incomeCategories.map(category => category.name));
 const isIncome = record => incomeCategoryNames.has(record.category);
 const categoryMap = new Map(allCategories.map(category => [category.name, category]));
+const categoryLabel = name => categoryMap.get(name)?.label || name;
 const STORAGE_KEY = 'pocket.purchases.v1';
 const THEME_KEY = 'pocket.theme.v1';
 function applyTheme(theme){
@@ -89,7 +91,7 @@ function normalizeCategories(purchases) {
   });
 }
 const purchaseStorage = window.pocketNative?.purchases;
-let records=[],anchor=new Date(),editingId=null,deletedRecord=null,toastTimer,storageHealthy=true,storageReady=!purchaseStorage,saveBusy=false,storageRevision=0,refreshPending=false;
+let records=[],anchor=new Date(),editingId=null,deletedRecord=null,toastTimer,storageHealthy=true,storageReady=!purchaseStorage,saveBusy=false,storageRevision=0,refreshPending=false,currentView='overview';
 if(!purchaseStorage)try{const raw=localStorage.getItem(STORAGE_KEY);if(raw!==null){const data=normalizeCategories(JSON.parse(raw));if(!validRecords(data))throw new Error('Invalid stored records');records=data;}}catch{storageHealthy=false;}
 async function persist(next,rememberPurchaseId=null){
   if(!storageReady){notify('Purchases are still loading. Please try again.');return false;}
@@ -115,8 +117,37 @@ function filtered(){const b=bounds();return records.filter(r=>r.date>=b.start&&r
 function periodLabel(){$('period-label').textContent=anchor.toLocaleDateString('en-GB',{month:'long',year:'numeric'});}
 function categoryIcon(c){return `<span class="category-icon" style="--color:${c.color};--tint:${c.tint}">${icon(c.icon)}</span>`;}
 function empty(message,detail,add=false){return `<div class="empty-state"><span class="empty-symbol">✧</span><strong>${message}</strong><p>${detail}</p>${add?'<button class="text-button" data-add>Add your first purchase ↗</button>':''}</div>`;}
-function purchaseRow(r){const c=categoryMap.get(r.category);return `<div class="purchase-row">${categoryIcon(c)}<div class="purchase-copy"><strong>${escapeHTML(r.note||r.category)}</strong><p>${r.category} · ${parseDate(r.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</p></div><span class="purchase-sum">${isIncome(r) ? "+" : ""}${money(r.cents)}</span><div class="purchase-actions"><button data-edit="${escapeHTML(r.id)}" aria-label="Edit ${escapeHTML(r.note||r.category)}" title="Edit purchase">${icon('edit')}</button><button data-delete="${escapeHTML(r.id)}" aria-label="Delete ${escapeHTML(r.note||r.category)}" title="Delete purchase">${icon('trash')}</button></div></div>`;}
+function purchaseRow(r){const c=categoryMap.get(r.category);const label=categoryLabel(r.category);return `<div class="purchase-row">${categoryIcon(c)}<div class="purchase-copy"><strong>${escapeHTML(r.note||label)}</strong><p>${label} · ${parseDate(r.date).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</p></div><span class="purchase-sum">${isIncome(r) ? "+" : ""}${money(r.cents)}</span><div class="purchase-actions"><button data-edit="${escapeHTML(r.id)}" aria-label="Edit ${escapeHTML(r.note||label)}" title="Edit purchase">${icon('edit')}</button><button data-delete="${escapeHTML(r.id)}" aria-label="Delete ${escapeHTML(r.note||label)}" title="Delete purchase">${icon('trash')}</button></div></div>`;}
+function reviewPurchaseRow(record) {
+  const title = escapeHTML(record.note.trim() || record.merchant?.trim() || record.category);
+  return `<button type="button" class="purchase-row review-purchase" data-edit="${escapeHTML(record.id)}" aria-label="Edit ${title}">
+    ${categoryIcon(categoryMap.get(record.category))}
+    <span class="purchase-copy"><strong>${title}</strong><span class="review-purchase-hint">Choose a category</span></span>
+    <span class="purchase-sum">${money(record.cents)}</span><span class="review-edit-icon">${icon('edit')}</span>
+  </button>`;
+}
 function renderHistory(list){const cat=$('category-filter').value;const visible=list.filter(r=>cat==='all'||r.category===cat);let lastDate='';$('history-list').innerHTML=visible.length?visible.map(r=>{let heading='';if(r.date!==lastDate){heading=`<p class="history-group">${parseDate(r.date).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>`;lastDate=r.date;}return heading+purchaseRow(r);}).join(''):empty('No entries found',cat!=='all'?'Try another category.':'Entries in this period will appear here.',!records.length);}
+function renderUncategorized() {
+  const purchases = records.filter(record => record.category === 'Uncategorized')
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+  const available = storageReady && storageHealthy;
+  const count = purchases.length;
+  $('review-uncategorized').hidden = !available || count === 0;
+  $('uncategorized-status').hidden = available && count > 0;
+  $('uncategorized-status').textContent = !storageHealthy ? 'Purchase review unavailable.'
+    : !storageReady ? 'Loading purchases…' : 'All purchases categorized';
+  $('uncategorized-summary').textContent = `${count} uncategorized purchase${count === 1 ? '' : 's'}`;
+  $('uncategorized-count').textContent = `${count} purchase${count === 1 ? '' : 's'} to review`;
+  let lastDate = '';
+  $('uncategorized-list').innerHTML = purchases.length ? purchases.map(record => {
+    let heading = '';
+    if (record.date !== lastDate) {
+      heading = `<p class="history-group">${parseDate(record.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>`;
+      lastDate = record.date;
+    }
+    return heading + reviewPurchaseRow(record);
+  }).join('') : empty('All purchases categorized', 'New uncategorized purchases will appear here.');
+}
 let selectedChartCategory = null;
 let chartCenterAnimation = null;
 
@@ -128,14 +159,14 @@ function renderChartCenter(purchases) {
     : expenses;
   const cents = visible.reduce((sum, purchase) => sum + purchase.cents, 0);
   const showingCategory = selectedChartCategory !== null;
-  $('chart-selection-label').textContent = selectedChartCategory || '';
+  $('chart-selection-label').textContent = selectedChartCategory ? categoryLabel(selectedChartCategory) : '';
   $('chart-selection-label').hidden = !showingCategory;
   $('purchase-count').textContent = `${visible.length} expense${visible.length === 1 ? '' : 's'}`;
   $('total-income').hidden = showingCategory;
   $('total-income').textContent = money(income);
   $('total-income').setAttribute('aria-label', `Income ${money(income)}`);
   $('total-spent').textContent = money(cents);
-  $('total-spent').setAttribute('aria-label', `${selectedChartCategory || 'Expenses'} ${money(cents)}`);
+  $('total-spent').setAttribute('aria-label', `${selectedChartCategory ? categoryLabel(selectedChartCategory) : 'Expenses'} ${money(cents)}`);
 }
 
 function renderChart(purchases, totals, total) {
@@ -150,7 +181,7 @@ function renderChart(purchases, totals, total) {
   const pointAt = angle => `${140 + radius * Math.sin(angle)} ${140 - radius * Math.cos(angle)}`;
   let offset = 0;
   const arcs = slices.map(category => {
-    const attributes = `class="chart-slice" data-chart-category="${category.name}" role="button" tabindex="0" aria-label="${category.name}: ${money(category.cents)}" aria-pressed="${category.name === selectedChartCategory}" fill="none" stroke="${category.color}" stroke-width="29"`;
+    const attributes = `class="chart-slice" data-chart-category="${category.name}" role="button" tabindex="0" aria-label="${categoryLabel(category.name)}: ${money(category.cents)}" aria-pressed="${category.name === selectedChartCategory}" fill="none" stroke="${category.color}" stroke-width="29"`;
     if (slices.length === 1) return `<circle cx="140" cy="140" r="${radius}" ${attributes}/>`;
 
     const angle = category.cents / total * 2 * Math.PI;
@@ -259,14 +290,14 @@ function renderCategories(totals, total, listId = 'category-list') {
   list.innerHTML = ranked.map(category => {
     const purchases = category.purchases.map(purchase => `
       <li>
-        <span>${escapeHTML(purchase.note.trim() || purchase.merchant?.trim() || purchase.category)}</span>
+        <span>${escapeHTML(purchase.note.trim() || purchase.merchant?.trim() || categoryLabel(purchase.category))}</span>
         <strong>${isIncome(purchase) ? '+' : ''}${money(purchase.cents)}</strong>
       </li>`).join('');
     return `
       <details class="category-details" data-category="${category.name}"${expanded.has(category.name) ? ' open' : ''}>
         <summary class="category-row">
           ${categoryIcon(category)}
-          <span class="category-name">${category.name}</span>
+          <span class="category-name">${categoryLabel(category.name)}</span>
           <span class="category-amount">${money(category.cents)}</span>
           <span class="category-percent">${total ? Math.round(category.cents / total * 100) : 0}%</span>
         </summary>
@@ -299,11 +330,36 @@ function render() {
   renderCategories(categoryTotals(incomeCategories, income), incomeTotal, 'income-list');
   const top = totals.reduce((highest, category) => category.cents > highest.cents ? category : highest, totals[0]);
   $('chart-insight').textContent = total
-    ? `${top.name} makes up ${Math.round(top.cents / total * 100)}% of your spending.`
+    ? `${categoryLabel(top.name)} makes up ${Math.round(top.cents / total * 100)}% of your spending.`
     : 'Your next purchase starts the picture.';
   renderHistory(list);
+  renderUncategorized();
 }
-function showView(view){const overview=view==='overview';$('overview').hidden=!overview;$('history').hidden=overview;for(const [id,on] of [['overview-tab',overview],['history-tab',!overview],['mobile-overview',overview],['mobile-history',!overview]]){$(id).classList.toggle('active',on);if(id.endsWith('-tab'))$(id).setAttribute('aria-selected',on);}if(!overview)renderHistory(filtered());}
+function showView(view) {
+  currentView = view;
+  const overview = view === 'overview';
+  const review = view === 'uncategorized';
+  $('overview').hidden = !overview;
+  $('history').hidden = view !== 'history';
+  $('uncategorized-review').hidden = !review;
+  $('uncategorized-shortcut').hidden = !overview;
+  $('period-control').hidden = review;
+  for (const [id, on] of [['overview-tab', overview || review], ['history-tab', view === 'history'], ['mobile-overview', overview || review], ['mobile-history', view === 'history']]) {
+    $(id).classList.toggle('active', on);
+    if (id.endsWith('-tab')) $(id).setAttribute('aria-selected', String(on));
+    else $(id).setAttribute('aria-current', on ? 'page' : 'false');
+  }
+  if (review) renderUncategorized();
+  if (view === 'history') renderHistory(filtered());
+}
+$('review-uncategorized').addEventListener('click', () => {
+  showView('uncategorized');
+  $('uncategorized-heading').focus();
+});
+$('close-uncategorized').addEventListener('click', () => {
+  showView('overview');
+  ($('review-uncategorized').hidden ? $('uncategorized-status') : $('review-uncategorized')).focus();
+});
 function selectCategory(name){$('purchase-category').value=name;for(const button of $('category-picker').children){const on=button.dataset.category===name;button.classList.toggle('active',on);button.setAttribute('aria-pressed',on);}}
 function openPurchase(record = null, income = false) {
   const incomeEntry = record ? isIncome(record) : income;
@@ -328,11 +384,11 @@ function openPurchase(record = null, income = false) {
 $('backup-button').innerHTML=icon('backup');
 $('settings-button').innerHTML=icon('settings');
 $('settings-button').addEventListener('click',()=>$('settings-dialog').showModal());
-for(const c of allCategories){$('purchase-category').add(new Option(c.name,c.name));$('category-filter').add(new Option(c.name,c.name));}
+for(const c of allCategories){$('purchase-category').add(new Option(categoryLabel(c.name),c.name));$('category-filter').add(new Option(c.name==='Other'?'Other (income)':c.name,c.name));}
 function renderCategoryPicker(definitions) {
   $('category-picker').innerHTML = definitions.map(category => `
     <button type="button" data-category="${category.name}" style="--color:${category.color}" aria-pressed="false">
-      ${icon(category.icon)}<span>${category.name}</span>
+      ${icon(category.icon)}<span>${categoryLabel(category.name)}</span>
     </button>`).join('');
 }
 renderCategoryPicker(categories);
@@ -388,7 +444,19 @@ $('purchase-form').addEventListener('submit',async e=>{e.preventDefault();const 
     $('category-picker').firstElementChild?.focus();
     return;
   }
-  const date=$('purchase-date').value;if(!validDate(date)){$('form-error').textContent='Choose a valid date.';return;}const old=records.find(r=>r.id===editingId);const record={...(old?.merchant?{merchant:old.merchant}:{}),id:old?.id||(globalThis.crypto?.randomUUID?.()||`p-${Date.now()}-${Math.random().toString(36).slice(2)}`),cents,category,note:$('note').value.trim(),date,createdAt:old?.createdAt||Date.now()};const next=old?records.map(r=>r.id===old.id?record:r):[...records,record];const rememberPurchaseId=purchaseStorage&&old?.merchant&&$('remember-category').checked?record.id:null;if(!await persist(next,rememberPurchaseId)){$('form-error').textContent='The purchase could not be saved. Your existing records are unchanged.';return;}$('purchase-dialog').close();anchor=parseDate(date);render();notify(rememberPurchaseId?'Purchase updated. Category remembered for this vendor.':isIncome(record)?(old?'Income updated.':'Income saved.'):old?'Purchase updated.':'Purchase saved.');});
+  const date=$('purchase-date').value;
+  if(!validDate(date)){$('form-error').textContent='Choose a valid date.';return;}
+  const old=records.find(r=>r.id===editingId);
+  const record={...(old?.merchant?{merchant:old.merchant}:{}),id:old?.id||(globalThis.crypto?.randomUUID?.()||`p-${Date.now()}-${Math.random().toString(36).slice(2)}`),cents,category,note:$('note').value.trim(),date,createdAt:old?.createdAt||Date.now()};
+  const next=old?records.map(r=>r.id===old.id?record:r):[...records,record];
+  const rememberPurchaseId=purchaseStorage&&old?.merchant&&$('remember-category').checked?record.id:null;
+  if(!await persist(next,rememberPurchaseId)){$('form-error').textContent='The purchase could not be saved. Your existing records are unchanged.';return;}
+  $('purchase-dialog').close();
+  if(currentView!=='uncategorized')anchor=parseDate(date);
+  render();
+  if(currentView==='uncategorized')$('uncategorized-heading').focus();
+  notify(rememberPurchaseId?'Purchase updated. Category remembered for this vendor.':isIncome(record)?(old?'Income updated.':'Income saved.'):old?'Purchase updated.':'Purchase saved.');
+});
 for(const id of ['overview-tab','mobile-overview'])$(id).addEventListener('click',()=>showView('overview'));
 for(const id of ['history-tab','mobile-history'])$(id).addEventListener('click',()=>showView('history'));
 function movePeriod(direction){anchor=new Date(anchor.getFullYear(),anchor.getMonth()+direction,1,12);selectedChartCategory=null;render();}
@@ -401,5 +469,5 @@ $('export-backup').addEventListener('click',async()=>{if(!storageReady||!storage
 $('import-backup').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>10000000)throw new Error('This file is too large. Choose a Pocket JSON backup under 10 MB.');const data=JSON.parse(await file.text());const purchases=normalizeCategories(data.purchases);if(data.app!=='pocket'||data.version!==1||!validRecords(purchases))throw new Error('Choose a valid Pocket backup file.');const existing=new Set(records.map(r=>r.id));const added=purchases.filter(r=>!existing.has(r.id));if(!await persist([...records,...added]))throw new Error('The backup could not be saved.');render();$('backup-dialog').close();notify(`${added.length} purchase${added.length===1?'':'s'} restored.`);}catch(err){$('backup-error').textContent=err instanceof SyntaxError?'This file is not a valid JSON backup.':err.message;}e.target.value='';});
 window.addEventListener('storage',e=>{if(purchaseStorage||e.key!==STORAGE_KEY)return;try{const data=normalizeCategories(e.newValue?JSON.parse(e.newValue):[]);if(!validRecords(data))throw new Error();records=data;storageHealthy=true;render();}catch{storageHealthy=false;notify('Stored records changed unexpectedly. Reload to recover your data.');}});
 render();
-const purchasesReady = purchaseStorage ? purchaseStorage.load(validRecords,normalizeCategories).then(data=>{records=data;storageReady=true;render();if(refreshPending){refreshPending=false;void refreshNativePurchases();}}).catch(()=>{storageHealthy=false;storageReady=true;notify('Purchases could not be loaded. Saving is disabled to protect existing data.');}) : Promise.resolve();
+const purchasesReady = purchaseStorage ? purchaseStorage.load(validRecords,normalizeCategories).then(data=>{records=data;storageReady=true;render();if(refreshPending){refreshPending=false;void refreshNativePurchases();}}).catch(()=>{storageHealthy=false;storageReady=true;renderUncategorized();notify('Purchases could not be loaded. Saving is disabled to protect existing data.');}) : Promise.resolve();
 if(!storageHealthy)notify('Storage could not be read. Saving is disabled to protect existing data.');
