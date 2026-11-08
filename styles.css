@@ -161,34 +161,82 @@ input, select, .primary-button, .secondary-button { min-height: 48px; }
 .topbar > #theme-button { margin-left: auto; }
 .mobile-nav button > svg { width: 24px; height: 24px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-.mobile-add-menu { position: relative; }
 .mobile-add-options {
   position: absolute;
-  inset-block-end: calc(100% + 20px);
-  inset-inline-start: 50%;
-  translate: -50% 0;
-  display: flex;
+  inset-block-end: calc(100% + 12px);
+  inset-inline: 16px;
+  max-width: 508px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  opacity: 0;
-  transform: translateY(12px) scale(.95);
-  transform-origin: center bottom;
 }
-.mobile-add[aria-expanded="true"] + .mobile-add-options { opacity: 1; transform: none; }
+.mobile-add[aria-expanded="true"] + .mobile-add-options > button { opacity: 1; }
 .mobile-add[aria-expanded="true"] > svg { transform: rotate(45deg); }
 .mobile-nav .mobile-add-options > button {
-  width: 60px;
-  min-width: 60px;
+  width: 100%;
+  min-width: 0;
   height: 60px;
   padding: 0;
-  border-radius: 50%;
-  color: #fff;
+  border-radius: 19px;
+  opacity: 0;
   box-shadow: 0 4px 12px #0003;
 }
-.mobile-nav .mobile-add-income { background: #226c4c; }
-.mobile-nav .mobile-add-expense { background: #a63e45; }
+.mobile-nav .mobile-add-income { background: #93c572; color: #164c2b; --closed-offset-x: calc(50% + 8px); }
+.mobile-nav .mobile-add-expense { background: #ff6961; color: #6b2028; --closed-offset-x: calc(-50% - 8px); }
+.mobile-add-backdrop { display: none; }
+.mobile-nav #mobile-add { position: relative; overflow: hidden; }
+@media (max-width: 799px) {
+  .mobile-add-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+  }
+  body:has(#mobile-add[aria-expanded="true"]) .mobile-add-backdrop { opacity: .32; pointer-events: auto; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .mobile-add-options { transition: opacity 160ms ease, transform 210ms cubic-bezier(.2, .75, .3, 1); }
-  .mobile-add > svg { transition: transform 210ms cubic-bezier(.2, .75, .3, 1); }
+  .mobile-add-backdrop { transition: opacity 240ms ease; }
+  .mobile-nav #mobile-add { transition: transform 280ms ease, border-radius 280ms ease; }
+  .mobile-nav #mobile-add[aria-expanded="true"] { transform: scale(.78); border-radius: 50%; }
+  .mobile-add::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .mobile-add[aria-expanded="true"]::after { animation: mobile-add-ripple 400ms ease-out; }
+  @keyframes mobile-add-ripple {
+    from { opacity: .24; transform: scale(0); }
+    to { opacity: 0; transform: scale(1.5); }
+  }
+  .mobile-nav .mobile-add-options > button {
+    transform: translate(var(--closed-offset-x), 80px) scale(.08);
+    border-radius: 30px;
+    transition: transform 220ms ease-in, opacity 180ms ease-in, border-radius 220ms ease;
+  }
+  .mobile-add[aria-expanded="true"] + .mobile-add-options > button {
+    transform: none;
+    border-radius: 19px;
+    transition: transform 480ms cubic-bezier(.18, 1.5, .35, 1) 80ms, opacity 120ms ease-out 80ms, border-radius 320ms ease-out 80ms;
+  }
+  .mobile-add-options > button > svg {
+    opacity: 0;
+    transform: scale(.5);
+    transition: opacity 100ms ease, transform 180ms ease;
+  }
+  .mobile-add[aria-expanded="true"] + .mobile-add-options > button > svg {
+    opacity: 1;
+    transform: none;
+    transition: opacity 160ms ease-out 200ms, transform 240ms ease-out 200ms;
+  }
+  .mobile-add > svg { transition: transform 350ms cubic-bezier(.2, 1.35, .35, 1); }
 }
 
 .view-navigation { display: flex; align-items: stretch; gap: 20px; border-bottom: 1px solid var(--border); }
