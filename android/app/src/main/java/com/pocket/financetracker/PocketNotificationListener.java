@@ -66,7 +66,7 @@ public class PocketNotificationListener extends NotificationListenerService {
             try {
                 if (purchase != null) {
                     outcome = database.importNotification(purchase);
-                    purchase = purchase.withCategory(database.categoryForMerchant(purchase.merchant));
+                    purchase = purchase.withCategory(database.categoryForNotification(purchase));
                 }
             } catch (Exception failure) {
                 // No success receipt is committed on failure; a repeated alert can retry.

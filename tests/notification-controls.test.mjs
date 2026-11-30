@@ -46,6 +46,13 @@ test('live parse previews are text and turning off clears them', async () => {
   assert.match(c.node('notification-preview').textContent, /No notification/);
 });
 
+test('salary imports are presented as saved income', async () => {
+  const c = await controls({ enabled: true, accessGranted: true, connected: true });
+  c.result({ status: 'parsed', importStatus: 'saved', merchant: 'SKANDINAVISKA ENSKILDA BANKEN', currency: 'EUR', cents: 245075, category: 'Salary' });
+  await c.events.notificationParsed();
+  assert.equal(c.node('notification-preview').textContent, 'Income saved: SKANDINAVISKA ENSKILDA BANKEN · €2,450.75 · Salary.');
+});
+
 test('settings failures leave controls available for retry', async () => {
   const c = await controls();
   c.access.openSettings = async () => { throw Error('Unavailable'); };

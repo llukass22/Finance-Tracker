@@ -32,6 +32,32 @@ public class NotificationImportDatabaseTest {
         return NotificationPurchase.from(PurchaseNotificationParser.parse(merchant, "€3.50 with SEB Debit Mastercard", null, null), key, timestamp);
     }
 
+    @Test public void salaryImportKeepsIncomeCategoryDespiteRememberedExpenseCategory() throws Exception {
+        String sender = "SKANDINAVISKA ENSKILDA BANKEN";
+        database.importNotification(purchase("outgoing", time, sender));
+        JSONObject expense = database.read().getJSONArray("purchases").getJSONObject(0).put("category", "Food");
+        database.applyChanges(new JSONArray().put(expense), new JSONArray(), expense.getString("id"));
+
+        PurchaseNotificationParser.Result parsed = WalletNotificationRouter.parse("se.seb.lithuania", false,
+            "Nauja operacija", sender + " pervedė 2450,75 EUR.", null, null);
+        NotificationPurchase salary = NotificationPurchase.from(parsed, "salary", time + 1000);
+        assertEquals("Salary", database.categoryForNotification(salary));
+        assertEquals("saved", database.importNotification(salary));
+        JSONObject income = database.read().getJSONArray("purchases").getJSONObject(1);
+        assertEquals("Salary", income.getString("category"));
+        assertEquals(245075, income.getLong("cents"));
+        assertEquals(sender, income.getString("note"));
+        assertEquals(salary.date, income.getString("date"));
+        assertEquals("Income recorded", PurchaseNotifier.build(context, salary).extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString());
+
+        database.close();
+        database = new PurchaseDatabase(context, name);
+        assertEquals("Salary", database.read().getJSONArray("purchases").getJSONObject(1).getString("category"));
+        assertEquals("duplicate", database.importNotification(salary));
+        assertEquals(2, database.read().getJSONArray("purchases").length());
+        assertEquals("Food", database.categoryForMerchant(sender));
+    }
+
     @Test public void rememberedCategoryOverridesKeywordsAndSurvivesRestartAndNoteEdits() throws Exception {
         database.importNotification(purchase("first", time, "Local Cafe"));
         JSONObject edited = database.read().getJSONArray("purchases").getJSONObject(0);

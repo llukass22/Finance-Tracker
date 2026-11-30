@@ -5,6 +5,7 @@
     <string name="purchase_notification_channel">Automatic purchases</string>
     <string name="purchase_notification_channel_description">Confirmation when a payment is automatically saved in Pocket</string>
     <string name="purchase_notification_title">Purchase recorded</string>
+    <string name="income_notification_title">Income recorded</string>
     <string name="purchase_notification_category">Category: %1$s</string>
     <string name="title_activity_main">Pocket</string>
     <string name="package_name">com.pocket.financetracker</string>

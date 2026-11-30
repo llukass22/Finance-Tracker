@@ -57,6 +57,14 @@ public final class PurchaseDatabase extends SQLiteOpenHelper {
         return categoryForMerchant(getReadableDatabase(), merchant);
     }
 
+    public synchronized String categoryForNotification(NotificationPurchase purchase) {
+        return categoryForNotification(getReadableDatabase(), purchase);
+    }
+
+    private String categoryForNotification(SQLiteDatabase db, NotificationPurchase purchase) {
+        return "Salary".equals(purchase.category) ? "Salary" : categoryForMerchant(db, purchase.merchant);
+    }
+
     private String categoryForMerchant(SQLiteDatabase db, String merchant) {
         try (Cursor cursor = db.query("merchant_categories", new String[]{"category"}, "merchant_key = ?",
                 new String[]{MerchantCategory.key(merchant)}, null, null, null)) {
@@ -85,7 +93,7 @@ public final class PurchaseDatabase extends SQLiteOpenHelper {
             try (Cursor cursor = db.query("purchases", new String[]{"id"}, "id = ?", new String[]{purchase.id}, null, null, null)) {
                 exists = cursor.moveToFirst();
             }
-            record.put("category", categoryForMerchant(db, purchase.merchant));
+            record.put("category", categoryForNotification(db, purchase));
             if (!exists) db.insertOrThrow("purchases", null, record);
             ContentValues receipt = new ContentValues(); receipt.put("purchase_id", purchase.id);
             db.insertOrThrow("notification_imports", null, receipt);

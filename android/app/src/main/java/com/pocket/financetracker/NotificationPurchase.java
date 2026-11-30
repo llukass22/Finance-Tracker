@@ -28,7 +28,8 @@ public final class NotificationPurchase {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest((notificationKey + "\n" + eventTime).getBytes(StandardCharsets.UTF_8));
             StringBuilder hash = new StringBuilder();
             for (byte value : digest) hash.append(String.format(Locale.ROOT, "%02x", value & 255));
-            return new NotificationPurchase("wallet-" + hash, MerchantCategory.categorize(parsed.merchant), parsed.merchant, date, parsed.cents, eventTime);
+            String category = parsed.category == null ? MerchantCategory.categorize(parsed.merchant) : parsed.category;
+            return new NotificationPurchase("wallet-" + hash, category, parsed.merchant, date, parsed.cents, eventTime);
         } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 

@@ -6,6 +6,7 @@ import java.util.Currency;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,15 +26,25 @@ public final class PurchaseNotificationParser {
     private static final Pattern SWEDBANK_PAID_AT = Pattern.compile(
         "(?<![\\p{L}\\p{N}.,+-])([+-]?" + NUMBER + ") EUR paid at (.+)$", Pattern.CASE_INSENSITIVE);
     private static final String SEB_HEADING = "Nauja operacija";
+    private static final String SEB_RESERVATION_HEADING = "Nauja rezervacija";
+    private static final Pattern SEB_RESERVATION = Pattern.compile("^Jūs\\s+sumokėjote\\s+("
+        + NUMBER + ")\\s+(EUR)\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final String SEB_SALARY_SENDER = "SKANDINAVISKA ENSKILDA BANKEN";
+    private static final Pattern SEB_SALARY = Pattern.compile("^" + SEB_SALARY_SENDER
+        + "\\s+pervedė\\s+([+-]?" + NUMBER + ")\\s+EUR\\.?$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern SEB_OUTGOING = Pattern.compile("^Pervedėte\\s+(" + NUMBER + ")\\s+(" + CODE + ")\\s+(.+)$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern SEB_PURPOSE = Pattern.compile("\\s+Paskirtis\\s*:.*$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern GENERIC = Pattern.compile("(?i)^(?:google (?:wallet|pay)|wallet|payment|purchase|transaction|notification|you (?:paid|spent)|(?:payment|purchase|transaction) (?:successful|approved|complete|completed)|paid|spent|tap\\b.*|view\\b.*|.*(?:ending (?:in )?|[•*]{2,})\\d{2,4})[.!:]?$");
 
     public static final class Result {
-        public final String status, reason, currency, merchant;
+        public final String status, reason, currency, merchant, category;
         public final Long cents;
         private Result(String status, String reason, Long cents, String currency, String merchant) {
+            this(status, reason, cents, currency, merchant, null);
+        }
+        private Result(String status, String reason, Long cents, String currency, String merchant, String category) {
             this.status = status; this.reason = reason; this.cents = cents; this.currency = currency; this.merchant = merchant;
+            this.category = category;
         }
     }
 
@@ -84,7 +95,7 @@ public final class PurchaseNotificationParser {
         return candidate;
     }
 
-    /** SEB Lietuva's Lithuanian outgoing-payment format; never fall back to Wallet heuristics. */
+    /** SEB Lietuva's Lithuanian outgoing payments and incoming salary notifications. */
     public static Result parseSeb(String title, String text, String bigText, String subText) {
         for (String field : new String[]{title, text, bigText, subText}) {
             if (field != null && field.length() > 10000) return review("text_too_long");
@@ -94,32 +105,49 @@ public final class PurchaseNotificationParser {
         if (!body.isEmpty() && (expanded.isEmpty() || !expanded.contains(body))) bodies.add(body);
         if (!expanded.isEmpty()) bodies.add(expanded);
         boolean hasHeading = SEB_HEADING.equalsIgnoreCase(normalize(title));
+        boolean hasReservationHeading = SEB_RESERVATION_HEADING.equalsIgnoreCase(normalize(title));
         if (bodies.isEmpty()) return review("missing_text");
         Result payment = null;
         for (String candidate : bodies) {
+            boolean candidateHasHeading = hasHeading;
+            boolean reservation = hasReservationHeading;
             // Also accept a complete notification supplied as one text field.
             if (candidate.regionMatches(true, 0, SEB_HEADING + " ", 0, SEB_HEADING.length() + 1)) {
                 candidate = candidate.substring(SEB_HEADING.length()).trim();
-            } else if (!hasHeading) {
-                return review("unrecognized_seb_notification");
-            }
-            if (!candidate.regionMatches(true, 0, "Pervedėte ", 0, "Pervedėte ".length())) {
-                return new Result("ignored", "not_seb_outgoing_payment", null, null, null);
+                candidateHasHeading = true;
+            } else if (candidate.regionMatches(true, 0, SEB_RESERVATION_HEADING + " ", 0, SEB_RESERVATION_HEADING.length() + 1)) {
+                candidate = candidate.substring(SEB_RESERVATION_HEADING.length()).trim();
+                reservation = true;
             }
             // Purpose/reference text is metadata, even when it mentions another amount.
             String operation = SEB_PURPOSE.matcher(candidate).replaceFirst("");
-            Matcher outgoing = SEB_OUTGOING.matcher(operation);
-            if (!outgoing.matches()) return review("invalid_seb_payment");
-            Long value = cents(outgoing.group(1));
+            Matcher transaction = SEB_SALARY.matcher(operation);
+            if (!transaction.matches()) {
+                // Some notifications split the sender into the title.
+                transaction = SEB_SALARY.matcher(normalize(title) + " " + operation);
+            }
+            boolean salary = transaction.matches();
+            if (!salary) {
+                if (!candidateHasHeading && !reservation) return review("unrecognized_seb_notification");
+                String prefix = reservation ? "Jūs sumokėjote " : "Pervedėte ";
+                if (!candidate.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                    return new Result("ignored", "not_seb_outgoing_payment", null, null, null);
+                }
+                transaction = (reservation ? SEB_RESERVATION : SEB_OUTGOING).matcher(operation);
+                if (!transaction.matches()) return review("invalid_seb_payment");
+            }
+            Long value = cents(transaction.group(1));
             if (value == null) return review("invalid_or_ambiguous_amount");
-            String code = currency(outgoing.group(2));
+            String code = salary ? "EUR" : currency(transaction.group(2));
             if (Currency.getInstance(code).getDefaultFractionDigits() != 2) return review("unsupported_currency_precision");
-            String recipient = merchant(outgoing.group(3).replaceFirst("\\.$", ""));
+            String recipient = salary ? SEB_SALARY_SENDER : merchant(transaction.group(3).replaceFirst("\\.$", ""));
             if (recipient == null) return review("missing_merchant");
-            if (payment != null && (!payment.cents.equals(value) || !payment.currency.equals(code) || !payment.merchant.equals(recipient))) {
+            String category = salary ? "Salary" : null;
+            if (payment != null && (!payment.cents.equals(value) || !payment.currency.equals(code)
+                    || !payment.merchant.equals(recipient) || !Objects.equals(payment.category, category))) {
                 return review("conflicting_notification_text");
             }
-            payment = new Result("parsed", null, value, code, recipient);
+            payment = new Result("parsed", null, value, code, recipient, category);
         }
         return payment;
     }

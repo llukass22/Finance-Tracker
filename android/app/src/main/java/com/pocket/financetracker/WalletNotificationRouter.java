@@ -13,7 +13,7 @@ public final class WalletNotificationRouter {
     }
 
     public static boolean canImport(String source, String text, String bigText) {
-        // The dedicated bank parsers require outgoing-payment wording.
+        // The dedicated bank parsers require a supported payment format.
         if ("com.google.android.apps.walletnfcrel".equals(source)
                 || SEB_LIETUVA.equals(source) || SWEDBANK_LIETUVA.equals(source)) return true;
         // Play services also sends unrelated priced messages. Require payment wording.

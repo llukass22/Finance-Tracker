@@ -36,9 +36,11 @@ The APK includes a `PocketNotificationListener` service and a local `Notificatio
 | Google Wallet (`com.google.android.apps.walletnfcrel`) | A purchase alert with a clear amount and merchant, such as `€3.50 with SEB Debit Mastercard` under the merchant's name. |
 | Google Play services (`com.google.android.gms`) | An alert with a clear amount and merchant plus payment or card wording, such as `You paid €3.50 at Shop`. |
 | SEB Lietuva (`se.seb.lithuania`) | `Nauja operacija` followed by `Pervedėte <amount> EUR <recipient>`. Pocket records the outgoing payment and excludes the `Paskirtis:` reference. [Google Play listing](https://play.google.com/store/apps/details?id=se.seb.lithuania) |
+| SEB Lietuva card payment | `Nauja rezervacija` followed by `Jūs sumokėjote <amount> EUR <recipient>` creates an expense. The recipient at the end becomes its note and supplies the usual merchant categorization. |
+| SEB Lietuva salary | `SKANDINAVISKA ENSKILDA BANKEN pervedė <amount> EUR` creates an income record in **Salary**, with the sender as its note. |
 | Swedbank Lietuva (`lt.swedbank.mobile`) | `<amount> EUR has been sent to <recipient>` or `<amount> EUR paid at <merchant>`. For example, `1.99 EUR paid at WL*GOOGLE Dublin IE.` records a €1.99 expense for `WL*GOOGLE Dublin IE`. [Google Play listing](https://play.google.com/store/apps/details?id=lt.swedbank.mobile) |
 
-Automatic import requires a completed EUR payment with a clear merchant or recipient. The bank rules skip incoming transfers and unrelated alerts. Google Wallet and Google Play services notifications containing `Paysera Visa Card` anywhere in the title, body, expanded text, or subtext are ignored. The exclusion accepts differences in letter case and whitespace.
+Automatic import requires a completed EUR payment with a clear merchant or recipient. SEB also imports matching salary payments as described below. Other incoming transfers and unrelated alerts are skipped. Google Wallet and Google Play services notifications containing `Paysera Visa Card` anywhere in the title, body, expanded text, or subtext are ignored. The exclusion accepts differences in letter case and whitespace.
 
 The most recent result is held in process memory for a preview, available through `getLastResult()` as `{ result }`, and emitted as `notificationParsed` while the interface is available. Each live result includes `parsedAt`, `importStatus`, `category`, and `purchaseId`. `listenerStatusChanged` prompts the interface to recheck access and connection state. The preview is cleared when the listener is turned off and disappears when the Android process ends. Raw notification text is not logged or retained. Background notifications are processed while the interface is closed, subject to Android keeping the authorized service connected.
 
@@ -89,9 +91,9 @@ The parser supports the supplied Wallet merchant-title/card-body format, split m
 
 Run parser tests with `./gradlew.bat :app:testDebugUnitTest --tests com.pocket.financetracker.PurchaseNotificationParserTest` from the `android` directory, with the same Java/SDK setup as APK builds.
 
-### SEB Lietuva outgoing payments
+### SEB Lietuva payments
 
-SEB notifications use a separate `PurchaseNotificationParser.parseSeb` path selected by the notification's source package. It requires the `Nauja operacija` heading and a body starting with `Pervedėte`. For example:
+SEB notifications use a separate `PurchaseNotificationParser.parseSeb` path selected by the notification's source package. Outgoing transfers require the `Nauja operacija` heading and a body starting with `Pervedėte`. For example:
 
 ```text
 Nauja operacija
@@ -99,7 +101,11 @@ Pervedėte 18.30 EUR Lietuvos paštas AB.
 Paskirtis: PSD2 - RS0194354629
 ```
 
-This creates a EUR 18.30 expense with `Lietuvos paštas AB` as the merchant/note. The final sentence period and `Paskirtis:` reference are excluded. Decimal dots and commas, validated thousands grouping, and expanded notification text are supported. Incoming payments, payment requests, and other bodies that do not start with `Pervedėte` are ignored. Missing headings, malformed payments, and conflicting short/expanded text are not imported. Only EUR payments are saved, using the existing categorization, vendor preferences, storage, and confirmation notifications. The same notification-access switch controls Wallet, SEB, and Swedbank. There is no cross-app duplicate matching; existing protection against repeated delivery of the same notification remains unchanged. The text-only `NotificationAccess.parseNotification` preview continues to use the Wallet parser.
+This creates a EUR 18.30 expense with `Lietuvos paštas AB` as the merchant/note. The final sentence period and `Paskirtis:` reference are excluded. Decimal dots and commas, validated thousands grouping, and expanded notification text are supported. Other incoming payments, payment requests, and unsupported bodies are ignored. Missing headings, malformed payments, and conflicting short/expanded text are not imported. Only EUR payments are saved, using the existing categorization, vendor preferences, storage, and confirmation notifications. The same notification-access switch controls Wallet, SEB, and Swedbank. There is no cross-app duplicate matching; existing protection against repeated delivery of the same notification remains unchanged. The text-only `NotificationAccess.parseNotification` preview continues to use the Wallet parser.
+
+SEB card payment notifications with the heading `Nauja rezervacija` and body `Jūs sumokėjote <amount> EUR <recipient>` create expenses. The amount supports decimal dots or commas, and the recipient at the end becomes the merchant/note, with the final sentence period removed. Expanded notification text and a complete notification supplied as one text field are supported.
+
+SEB also records `SKANDINAVISKA ENSKILDA BANKEN pervedė <amount> EUR` as income in the **Salary** category. The sender can appear in the notification title or body, and decimal dots, commas, expanded text, and `Paskirtis:` metadata are supported. The sender becomes the record note. Salary categorization takes priority over saved merchant preferences for this incoming-payment rule. Successful salary imports show “Income recorded” confirmations.
 
 Run the SEB tests with `./gradlew.bat :app:testDebugUnitTest --tests com.pocket.financetracker.SebNotificationParserTest` from the `android` directory.
 
