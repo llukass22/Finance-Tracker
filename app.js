@@ -369,7 +369,9 @@ function openPurchase(record = null, income = false) {
     ? (record ? 'Edit income' : 'Add income')
     : (record ? 'Edit purchase' : 'Add expense');
   $('save-entry').innerHTML = incomeEntry ? 'Save income <span>↗</span>' : 'Save purchase <span>↗</span>';
-  $('amount').value = record ? (record.cents / 100).toFixed(2) : '';
+  const amount = $('amount');
+  amount.value = record ? (record.cents / 100).toFixed(2) : '';
+  amount.autofocus = !record;
   $('note').value = record?.note || '';
   $('purchase-date').value = record?.date || localDate();
   $('form-error').textContent = '';
@@ -379,7 +381,6 @@ function openPurchase(record = null, income = false) {
   renderCategoryPicker(incomeEntry ? incomeCategories : categories);
   selectCategory(record?.category || '');
   $('purchase-dialog').showModal();
-  setTimeout(() => $('amount').focus(), 50);
 }
 $('backup-button').innerHTML=icon('backup');
 $('settings-button').innerHTML=icon('settings');
