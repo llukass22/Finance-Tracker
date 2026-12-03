@@ -228,6 +228,20 @@ test('income entries save separately from spending and support history, edits an
   await a.node('export-csv').handlers.click();
   assert.match(csv, /"Salary","2100\.00","Updated salary","Income"/);
 });
+test('monthly balance subtracts expenses from salary and excludes other income', async () => {
+  const a = app();
+  await a.submit('3.00', 'Food', '2026-09-13');
+  await a.submit('2000', 'Salary');
+  await a.submit('50', 'Other');
+  await a.submit('12.50', 'Food');
+  await a.submit('7.50', 'Transport');
+
+  assert.equal(a.node('monthly-balance').textContent, '€1,980.00');
+  a.node('previous-period').handlers.click();
+  assert.equal(a.node('monthly-balance').textContent, '-€3.00');
+  a.node('previous-period').handlers.click();
+  assert.equal(a.node('monthly-balance').textContent, '€0.00');
+});
 test('chart slices show monthly category spending and can return to the total', async () => {
   const a = app();
   await a.submit('12.50', 'Food');

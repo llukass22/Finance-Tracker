@@ -323,9 +323,15 @@ function render() {
   const income = list.filter(isIncome);
   const total = expenses.reduce((sum, purchase) => sum + purchase.cents, 0);
   const incomeTotal = income.reduce((sum, purchase) => sum + purchase.cents, 0);
+  const salaryTotal = income.filter(purchase => purchase.category === 'Salary')
+    .reduce((sum, purchase) => sum + purchase.cents, 0);
+  const balance = salaryTotal - total;
   const totals = categoryTotals(categories, expenses);
   $('history-count').textContent = list.length;
   renderChart(list, totals, total);
+  const balanceAmount = $('monthly-balance');
+  balanceAmount.textContent = money(balance);
+  balanceAmount.classList.toggle('negative', balance < 0);
   renderCategories(totals, total);
   renderCategories(categoryTotals(incomeCategories, income), incomeTotal, 'income-list');
   const top = totals.reduce((highest, category) => category.cents > highest.cents ? category : highest, totals[0]);
