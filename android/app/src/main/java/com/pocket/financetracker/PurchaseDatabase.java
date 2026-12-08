@@ -62,7 +62,7 @@ public final class PurchaseDatabase extends SQLiteOpenHelper {
     }
 
     private String categoryForNotification(SQLiteDatabase db, NotificationPurchase purchase) {
-        return "Salary".equals(purchase.category) ? "Salary" : categoryForMerchant(db, purchase.merchant);
+        return purchase.isIncome() ? purchase.category : categoryForMerchant(db, purchase.merchant);
     }
 
     private String categoryForMerchant(SQLiteDatabase db, String merchant) {

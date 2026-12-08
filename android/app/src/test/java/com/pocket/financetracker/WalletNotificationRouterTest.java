@@ -58,6 +58,58 @@ public class WalletNotificationRouterTest {
         assertNull(route("com.google.android.apps.walletnfcrel", true));
     }
 
+    @Test public void swedbankReceivedPaymentCreatesOtherIncome() {
+        String body = "75.50 EUR received from LIDL LIETUVA";
+        PurchaseNotificationParser.Result parsed = WalletNotificationRouter.parse(
+            "lt.swedbank.mobile", false, "Notification from Swedbank", body, null, null);
+        assertEquals("parsed", parsed.status);
+        assertEquals("Other", parsed.category);
+        assertTrue(WalletNotificationRouter.canImport("lt.swedbank.mobile", body, null));
+        NotificationPurchase income = NotificationPurchase.from(parsed, "received-key", 1792400000000L);
+        assertNotNull(income);
+        assertEquals(7550, income.cents);
+        assertEquals("Other", income.category);
+        assertEquals("LIDL LIETUVA", income.merchant);
+        assertTrue(income.isIncome());
+        assertFalse(income.withCategory("Other (expense)").isIncome());
+    }
+
+    @Test public void swedbankReceivedPaymentHandlesExpandedTextAndDecimalComma() {
+        PurchaseNotificationParser.Result parsed = WalletNotificationRouter.parse(
+            "lt.swedbank.mobile", false, "Notification from Swedbank", "Incoming transfer",
+            "Notification from Swedbank\n1\u202f234,56 EUR RECEIVED FROM Example Vendor.", null);
+        assertEquals("parsed", parsed.status);
+        assertEquals(Long.valueOf(123456), parsed.cents);
+        assertEquals("Other", parsed.category);
+        assertEquals("Example Vendor", parsed.merchant);
+    }
+
+    @Test public void swedbankReceivedPaymentRequiresValidAmountCurrencyAndVendor() {
+        for (String body : new String[]{
+                "0 EUR received from Vendor", "-5 EUR received from Vendor", "+5 EUR received from Vendor",
+                "1,234 EUR received from Vendor", "5 USD received from Vendor",
+                "5 EUR received from", "5 EUR received from .", "EUR received from Vendor",
+                "5 EUR received from Vendor and 3 EUR", "5 EUR will be received from Vendor",
+                "Pending: 5 EUR received from Vendor", "Transfer failed: 5 EUR received from Vendor"}) {
+            PurchaseNotificationParser.Result parsed = WalletNotificationRouter.parse(
+                "lt.swedbank.mobile", false, "Notification from Swedbank", body, null, null);
+            assertNull(body, NotificationPurchase.from(parsed, "received-key", 1792400000000L));
+        }
+    }
+
+    @Test public void swedbankReceivedPaymentRejectsConflictingAmountsAndDirections() {
+        String body = "5 EUR received from Vendor";
+        for (String expanded : new String[]{
+                "8 EUR received from Vendor", "5 EUR paid at Vendor", "5 EUR has been sent to Vendor"}) {
+            PurchaseNotificationParser.Result parsed = WalletNotificationRouter.parse(
+                "lt.swedbank.mobile", false, "Notification from Swedbank", body, expanded, null);
+            assertEquals("conflicting_notification_text", parsed.reason);
+            assertNull(NotificationPurchase.from(parsed, "received-key", 1792400000000L));
+        }
+        assertNull(WalletNotificationRouter.parse("lt.swedbank.mobile", true, "Notification from Swedbank", body, null, null));
+        assertNull(WalletNotificationRouter.parse("com.example.app", false, "Notification from Swedbank", body, null, null));
+    }
+
     @Test public void swedbankOutgoingTransfersCreateEuroPurchases() {
         String body = "5 EUR has been sent to LUKAS RUZEVICIUS";
         String source = "lt.swedbank.mobile";
@@ -129,7 +181,7 @@ public class WalletNotificationRouterTest {
         assertEquals("Example Recipient", parsed.merchant);
     }
 
-    @Test public void swedbankSkipsIncomingAndInvalidNotifications() {
+    @Test public void swedbankSkipsUnsupportedAndInvalidNotifications() {
         String source = "lt.swedbank.mobile";
         String title = "Notification from Swedbank";
         String outgoing = "5 EUR has been sent to Example Recipient";

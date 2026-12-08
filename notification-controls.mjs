@@ -29,7 +29,7 @@ export async function setupNotificationControls(access, app, document) {
       const parsed = next.enabled ? snapshot.result : null;
       const amount = parsed?.status === 'parsed' ? new Intl.NumberFormat('en-IE', { style: 'currency', currency: parsed.currency }).format(parsed.cents / 100) : '';
       preview.textContent = parsed?.importStatus === 'saved'
-        ? `${parsed.category === 'Salary' ? 'Income' : 'Purchase'} saved: ${parsed.merchant} · ${amount} · ${parsed.category}.`
+        ? `${['Salary', 'Other'].includes(parsed.category) ? 'Income' : 'Purchase'} saved: ${parsed.merchant} · ${amount} · ${parsed.category}.`
         : parsed?.importStatus === 'duplicate' ? 'This notification was already processed. No duplicate purchase added.'
         : parsed?.importStatus === 'save_failed' ? 'The purchase could not be saved. Check device storage and add it manually if needed.'
         : parsed?.importStatus === 'unsupported_currency' ? 'This purchase uses another currency. Add it manually in EUR.'

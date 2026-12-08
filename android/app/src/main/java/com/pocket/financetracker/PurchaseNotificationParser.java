@@ -23,6 +23,7 @@ public final class PurchaseNotificationParser {
     private static final Pattern AT_MERCHANT = Pattern.compile("(?:^|\\b)(?:at|to)\\s+(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern SWEDBANK_HEADING = Pattern.compile("^Notification from Swedbank ", Pattern.CASE_INSENSITIVE);
     private static final Pattern SWEDBANK_OUTGOING = Pattern.compile("^(" + NUMBER + ") EUR has been sent to (.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SWEDBANK_INCOMING = Pattern.compile("^(" + NUMBER + ") EUR received from (.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern SWEDBANK_PAID_AT = Pattern.compile(
         "(?<![\\p{L}\\p{N}.,+-])([+-]?" + NUMBER + ") EUR paid at (.+)$", Pattern.CASE_INSENSITIVE);
     private static final String SEB_HEADING = "Nauja operacija";
@@ -152,7 +153,7 @@ public final class PurchaseNotificationParser {
         return payment;
     }
 
-    /** Swedbank Lietuva's English transfer and card payment formats. */
+    /** Swedbank Lietuva's English incoming transfers, outgoing transfers and card payments. */
     public static Result parseSwedbank(String title, String text, String bigText, String subText) {
         for (String field : new String[]{title, text, bigText, subText}) {
             if (field != null && field.length() > 10000) return review("text_too_long");
@@ -163,7 +164,7 @@ public final class PurchaseNotificationParser {
         String transaction = expanded.length() > body.length() ? expanded : body;
         if (bodiesAgree) {
             Matcher outgoing = SWEDBANK_OUTGOING.matcher(transaction);
-            if (outgoing.matches()) return swedbankExpense(outgoing);
+            if (outgoing.matches()) return swedbankPayment(outgoing, null);
         } else if (SWEDBANK_OUTGOING.matcher(body).matches() || SWEDBANK_OUTGOING.matcher(expanded).matches()) {
             return review("conflicting_notification_text");
         }
@@ -173,11 +174,18 @@ public final class PurchaseNotificationParser {
             : new String[]{normalize(title), body, expanded, normalize(subText)};
         Result payment = null;
         for (String field : fields) {
-            Matcher paidAt = SWEDBANK_PAID_AT.matcher(field);
-            if (!paidAt.find()) continue;
-            Result candidate = swedbankExpense(paidAt);
+            Matcher incoming = SWEDBANK_INCOMING.matcher(SWEDBANK_HEADING.matcher(field).replaceFirst(""));
+            Result candidate;
+            if (incoming.matches()) {
+                candidate = swedbankPayment(incoming, "Other");
+            } else {
+                Matcher paidAt = SWEDBANK_PAID_AT.matcher(field);
+                if (!paidAt.find()) continue;
+                candidate = swedbankPayment(paidAt, null);
+            }
             if (!"parsed".equals(candidate.status)) return candidate;
-            if (payment != null && (!payment.cents.equals(candidate.cents) || !payment.merchant.equals(candidate.merchant))) {
+            if (payment != null && (!payment.cents.equals(candidate.cents) || !payment.merchant.equals(candidate.merchant)
+                    || !Objects.equals(payment.category, candidate.category))) {
                 return review("conflicting_notification_text");
             }
             payment = candidate;
@@ -192,12 +200,12 @@ public final class PurchaseNotificationParser {
         return payment;
     }
 
-    private static Result swedbankExpense(Matcher outgoing) {
-        Long value = cents(outgoing.group(1));
+    private static Result swedbankPayment(Matcher transaction, String category) {
+        Long value = cents(transaction.group(1));
         if (value == null) return review("invalid_or_ambiguous_amount");
-        String recipient = merchant(outgoing.group(2).replaceFirst("\\.$", ""));
-        if (recipient == null) return review("missing_merchant");
-        return new Result("parsed", null, value, "EUR", recipient);
+        String vendor = merchant(transaction.group(2).replaceFirst("\\.$", ""));
+        if (vendor == null) return review("missing_merchant");
+        return new Result("parsed", null, value, "EUR", vendor, category);
     }
 
     public static Result parse(String title, String text, String bigText, String subText) {

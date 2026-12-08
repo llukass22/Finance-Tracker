@@ -33,6 +33,10 @@ public final class NotificationPurchase {
         } catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 
+    public boolean isIncome() {
+        return "Salary".equals(category) || "Other".equals(category);
+    }
+
     public NotificationPurchase withCategory(String category) {
         return new NotificationPurchase(id, category, merchant, date, cents, createdAt);
     }

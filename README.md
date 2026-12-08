@@ -38,9 +38,10 @@ The APK includes a `PocketNotificationListener` service and a local `Notificatio
 | SEB Lietuva (`se.seb.lithuania`) | `Nauja operacija` followed by `Pervedėte <amount> EUR <recipient>`. Pocket records the outgoing payment and excludes the `Paskirtis:` reference. [Google Play listing](https://play.google.com/store/apps/details?id=se.seb.lithuania) |
 | SEB Lietuva card payment | `Nauja rezervacija` followed by `Jūs sumokėjote <amount> EUR <recipient>` creates an expense. The recipient at the end becomes its note and supplies the usual merchant categorization. |
 | SEB Lietuva salary | `SKANDINAVISKA ENSKILDA BANKEN pervedė <amount> EUR` creates an income record in **Salary**, with the sender as its note. |
+| Swedbank Lietuva income | `<amount> EUR received from <vendor>` creates an **Other income** record, with the vendor in its note. |
 | Swedbank Lietuva (`lt.swedbank.mobile`) | `<amount> EUR has been sent to <recipient>` or `<amount> EUR paid at <merchant>`. For example, `1.99 EUR paid at WL*GOOGLE Dublin IE.` records a €1.99 expense for `WL*GOOGLE Dublin IE`. [Google Play listing](https://play.google.com/store/apps/details?id=lt.swedbank.mobile) |
 
-Automatic import requires a completed EUR payment with a clear merchant or recipient. SEB also imports matching salary payments as described below. Other incoming transfers and unrelated alerts are skipped. Google Wallet and Google Play services notifications containing `Paysera Visa Card` anywhere in the title, body, expanded text, or subtext are ignored. The exclusion accepts differences in letter case and whitespace.
+Automatic import requires a completed EUR payment with a clear merchant or recipient. SEB also imports matching salary payments, and Swedbank imports matching received payments as Other income. Unsupported notifications are skipped. Google Wallet and Google Play services notifications containing `Paysera Visa Card` anywhere in the title, body, expanded text, or subtext are ignored. The exclusion accepts differences in letter case and whitespace.
 
 The most recent result is held in process memory for a preview, available through `getLastResult()` as `{ result }`, and emitted as `notificationParsed` while the interface is available. Each live result includes `parsedAt`, `importStatus`, `category`, and `purchaseId`. `listenerStatusChanged` prompts the interface to recheck access and connection state. The preview is cleared when the listener is turned off and disappears when the Android process ends. Raw notification text is not logged or retained. Background notifications are processed while the interface is closed, subject to Android keeping the authorized service connected.
 
@@ -109,7 +110,7 @@ SEB also records `SKANDINAVISKA ENSKILDA BANKEN pervedė <amount> EUR` as income
 
 Run the SEB tests with `./gradlew.bat :app:testDebugUnitTest --tests com.pocket.financetracker.SebNotificationParserTest` from the `android` directory.
 
-Swedbank Lietuva imports English outgoing transfer and card payment notifications as EUR expenses. The card payment rule looks for an amount followed by `EUR paid at` and the merchant in the title, body, expanded text, or subtext. It skips incoming transfers and unrelated alerts.
+Swedbank Lietuva imports English outgoing transfer and card payment notifications as EUR expenses. The card payment rule looks for an amount followed by `EUR paid at` and the merchant in the title, body, expanded text, or subtext. Incoming Swedbank notifications matching `<amount> EUR received from <vendor>` create income records under **Other**, with the vendor in the note. This income category takes priority over merchant category preferences. Unsupported alerts are skipped.
 
 ## Run
 

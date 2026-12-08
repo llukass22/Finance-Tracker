@@ -58,7 +58,7 @@ public final class PurchaseNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_purchase_notification)
-            .setContentTitle(context.getString("Salary".equals(purchase.category)
+            .setContentTitle(context.getString(purchase.isIncome()
                 ? R.string.income_notification_title : R.string.purchase_notification_title))
             .setContentText(details + " · " + category)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(details + "\n" + category))

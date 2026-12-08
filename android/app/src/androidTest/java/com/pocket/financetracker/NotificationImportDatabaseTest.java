@@ -32,6 +32,26 @@ public class NotificationImportDatabaseTest {
         return NotificationPurchase.from(PurchaseNotificationParser.parse(merchant, "€3.50 with SEB Debit Mastercard", null, null), key, timestamp);
     }
 
+    @Test public void swedbankReceivedPaymentSavesVendorNoteAndOtherIncomeCategory() throws Exception {
+        database.importNotification(purchase("outgoing", time, "LIDL LIETUVA"));
+        JSONObject expense = database.read().getJSONArray("purchases").getJSONObject(0).put("category", "Gifts");
+        database.applyChanges(new JSONArray().put(expense), new JSONArray(), expense.getString("id"));
+
+        PurchaseNotificationParser.Result parsed = WalletNotificationRouter.parse("lt.swedbank.mobile", false,
+            "Notification from Swedbank", "75.50 EUR received from LIDL LIETUVA", null, null);
+        NotificationPurchase income = NotificationPurchase.from(parsed, "incoming", time + 1000);
+        assertEquals("Other", database.categoryForNotification(income));
+        assertEquals("saved", database.importNotification(income));
+        JSONObject record = database.read().getJSONArray("purchases").getJSONObject(1);
+        assertEquals("Other", record.getString("category"));
+        assertEquals(7550, record.getLong("cents"));
+        assertEquals("LIDL LIETUVA", record.getString("note"));
+        assertEquals("Income recorded", PurchaseNotifier.build(context, income).extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString());
+        assertEquals("duplicate", database.importNotification(income));
+        assertEquals(2, database.read().getJSONArray("purchases").length());
+        assertEquals("Gifts", database.categoryForMerchant("LIDL LIETUVA"));
+    }
+
     @Test public void salaryImportKeepsIncomeCategoryDespiteRememberedExpenseCategory() throws Exception {
         String sender = "SKANDINAVISKA ENSKILDA BANKEN";
         database.importNotification(purchase("outgoing", time, sender));

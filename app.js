@@ -323,9 +323,7 @@ function render() {
   const income = list.filter(isIncome);
   const total = expenses.reduce((sum, purchase) => sum + purchase.cents, 0);
   const incomeTotal = income.reduce((sum, purchase) => sum + purchase.cents, 0);
-  const salaryTotal = income.filter(purchase => purchase.category === 'Salary')
-    .reduce((sum, purchase) => sum + purchase.cents, 0);
-  const balance = salaryTotal - total;
+  const balance = incomeTotal - total;
   const totals = categoryTotals(categories, expenses);
   $('history-count').textContent = list.length;
   renderChart(list, totals, total);
